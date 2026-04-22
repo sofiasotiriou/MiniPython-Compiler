@@ -1,0 +1,224 @@
+Package minipython;
+
+Helpers
+	digit = ['0' .. '9'];
+	letter = ['a' .. 'z']|['A' .. 'Z']; 
+	underscore = '_';
+	dquote = 34;
+	squote = 39;	
+	cr = 13; 
+	lf = 10;
+	all = [0..127]; 
+	eol = lf | cr | cr lf ;
+	not_eol = [all - [cr + lf]]; 
+	
+	
+Tokens
+	tab = 9;
+	plus = '+';
+	minus = '-';
+	mult = '*';
+	pow = '**';
+	div = '/';
+	mod = '%';
+	def = 'def';
+	and = 'and' | '&&';
+	or = 'or';
+	not = 'not';
+	assign = '=';
+	minusassign = '-=';
+	divassign = '/=';
+	eq = '==';
+	noteq = '!=';
+	l_par = '(';
+	r_par = ')';
+	l_br = '[';
+	r_br = ']';
+	qmark = '?';
+	gqmark = ';';
+	comma = ',';
+	if = 'if';
+	while = 'while';
+	for = 'for';
+	print = 'print';
+	return = 'return';
+	assert = 'assert';
+	open = 'open'; 
+	ascii = 'ascii';
+	max = 'max';
+	min = 'min';
+	len = 'len';
+	in = 'in';
+	none = 'None';
+	type = 'type';
+	less = '<';
+	great = '>';
+	lesseq = '<=';
+	greateq = '>=';
+	semi = ':';
+	true = 'true';
+	false = 'false';
+	blank = (' ' | lf | cr);
+	line_comment = '#' not_eol* eol;
+	id = (letter | underscore)(letter | digit | underscore)*;
+	int = digit+;
+	double = digit+ '.' digit+;
+	string = (dquote (not_eol)* dquote) | (squote (not_eol)* squote);
+	dot = '.';
+
+
+
+Ignored Tokens
+	blank, line_comment;
+
+Productions
+	goal = commands* {-> New goal( [commands] ) };
+
+	commands =  {function} function {-> New commands.func( function ) } |
+			    {statement} statement {-> New commands.stat( statement ) };
+
+	function = def identifier l_par argument? r_par semi statement {-> New function(identifier,[argument],statement)};
+
+    argument = identifier assignval? extraassignments* {-> New argument(identifier,[assignval],[extraassignments])};
+    extraassignments = comma identifier assignval? {-> New extraassignments(identifier,[assignval])};
+    assignval = assign value {-> New assignval(value.arithmetics)};		
+
+    statement = {if} tab* if comparison semi statement {-> New statement.if(comparison,statement)} |
+                {while} tab* while comparison semi {-> New statement.while(comparison)} |
+                {for} tab* for [id1]:identifier in [id2]:identifier semi statement {-> New statement.for(id1,id2,statement)} |
+                {return} tab* return arithmetics {-> New statement.return(arithmetics)} |
+                {print} tab* print arithmetics extraarithmetics* {-> New statement.print(arithmetics,[extraarithmetics])} |
+                {assignment} tab* identifier assign arithmetics {-> New statement.assignment(identifier,arithmetics)} |
+                {minusassignment} tab* identifier minusassign arithmetics {-> New statement.minusassignment(identifier,arithmetics)} |
+                {divassignment} tab* identifier divassign arithmetics {-> New statement.divassignment(identifier,arithmetics)} |
+                {listassignment} tab* identifier l_br [index]:arithmetics r_br assign [value]:arithmetics {-> New statement.listassignment(identifier,index,value)} |
+                {assert} tab* assert arithmetics extraarithmetics? statement {-> New statement.assert(arithmetics,[extraarithmetics],statement)} |
+                {call} function_call {-> New statement.call(function_call)};
+
+
+    comptruefalse {-> comparison} = {rule1} [exp1]:arithmetics compops [exp2]:arithmetics {-> New comparison.rule1(exp1, exp2)} |
+                                    {rule2} true {-> New comparison.rule2(true)} |
+                                    {rule3} false {-> New comparison.rule3(false)};
+
+    compops{->} =   {eq} eq {->} |
+                    {noteq} noteq {->} |
+                    {less} less {->} |
+                    {great} great {->} |
+                    {lesseq} lesseq {->} |
+                    {greateq} greateq {->};
+
+    compnot {-> comparison} =   {lvl1} comptruefalse {-> comptruefalse.comparison} |
+                                {not} not compnot {-> New comparison.not(compnot.comparison)};
+
+    compand {->comparison} =    {lvl2} compnot {->compnot.comparison} |
+                                {and} compand and compnot {-> New comparison.and(compand.comparison,compnot.comparison)};
+
+    comparison =    {lvl3} compand {->compand.comparison} |
+                    {or} comparison or compand {-> New comparison.or(Null,compand.comparison)};
+
+
+	arithmetics =   {rule1} multdivmod{-> multdivmod.arithmetics} |
+                    {rule2} arithmetics plus multdivmod {-> New arithmetics.plus(arithmetics, multdivmod.arithmetics)} |
+			        {rule3} arithmetics minus multdivmod {-> New arithmetics.minus(arithmetics, multdivmod.arithmetics)};
+
+	multdivmod {-> arithmetics} =   {expr} powexpr {-> powexpr.arithmetics} |
+                                    {mult} multdivmod mult powexpr {-> New arithmetics.mult(multdivmod.arithmetics, powexpr.arithmetics)} |
+                                    {div} multdivmod div powexpr {-> New arithmetics.div(multdivmod.arithmetics, powexpr.arithmetics)} |
+                                    {mod} multdivmod mod powexpr {-> New arithmetics.mod(multdivmod.arithmetics, powexpr.arithmetics)};
+
+	powexpr {-> arithmetics} =  {expr} expression {-> expression.arithmetics} |
+			                    {pow} powexpr pow expression {-> New arithmetics.pow(powexpr.arithmetics, expression.arithmetics)};
+
+	expression {-> arithmetics} =   {element} element{-> element.arithmetics} | 
+		                            {listcall} identifier l_br arithmetics r_br {-> New arithmetics.listcall(identifier, arithmetics)} |
+		                            {len} len l_par arithmetics r_par {-> New arithmetics.len(arithmetics)} |
+									{open} open l_par arithmetics extraarithmetics* r_par {-> New arithmetics.open(arithmetics, [extraarithmetics])} |
+									{type} type l_par identifier r_par {-> New arithmetics.type(identifier)} |
+									{ascii} ascii l_par identifier r_par {-> New arithmetics.ascii(identifier)} |
+		                            {maxmin} maxmin l_par arithmetics extraarithmetics* r_par {-> New arithmetics.maxmin(arithmetics, [extraarithmetics])} |
+		                            {list} l_br arg_list r_br {-> New arithmetics.list(arg_list)};
+
+	element{-> arithmetics} =   {value} value {-> value.arithmetics} |
+                                {identifier} identifier {-> New arithmetics.identifier(identifier)} |
+                                {functioncall} function_call {-> New arithmetics.function(function_call)} |
+                                {pars} l_par arithmetics r_par {-> New arithmetics.pars(arithmetics)} ;
+
+	function_call = identifier l_par arg_list? r_par {-> New function_call(identifier,[arg_list])};
+	arg_list = arithmetics extraarithmetics* {-> New arg_list(arithmetics, [extraarithmetics])};
+	extraarithmetics = comma arithmetics {-> New extraarithmetics(arithmetics)};
+
+	maxmin{->} =    {max} max{->} |
+			        {min} min{->};
+
+    value{-> arithmetics} = {methodcall} identifier dot function_call {-> New arithmetics.methodcall(identifier,function_call)} |
+                            {number} number {-> New arithmetics.number(number)} |
+                            {strlit} string {-> New arithmetics.strlit(string)} |
+                            {none} none {-> New arithmetics.none(none)};
+
+	identifier = id {-> New identifier(id)};
+
+	number = {int} int{-> New number.int(int)} | {double} double{-> New number.double(double)};
+
+Abstract Syntax Tree
+	goal = commands*;
+
+	commands =  {stat} statement |
+		        {func} function;
+
+	function = identifier argument* statement;
+
+	argument = identifier assignval* extraassignments*;
+	extraassignments = identifier assignval*;
+	assignval = arithmetics;
+
+	statement = {if} comparison statement |
+                    {while} comparison |
+                    {for} [id1]:identifier [id2]:identifier statement |
+                    {return} arithmetics |
+                    {print} arithmetics extraarithmetics* |
+                    {assignment} identifier arithmetics |
+                    {minusassignment} identifier arithmetics |
+                    {divassignment} identifier arithmetics |
+                    {listassignment} identifier [index]:arithmetics [value]:arithmetics |
+                    {assert} arithmetics extraarithmetics* statement |
+                    {call} function_call;
+
+    comparison =    {not} comparison |
+                    {and} [l]:comparison [r]:comparison |
+                    {or} [l]:comparison [r]:comparison |
+                    {rule1} [expr1]:arithmetics [expr2]:arithmetics |
+                    {rule2} true |
+                    {rule3} false;
+
+	arithmetics =   {plus} [l]:arithmetics [r]:arithmetics |
+			        {minus} [l]:arithmetics [r]:arithmetics |
+			        {mult} [l]:arithmetics [r]:arithmetics |
+			        {div} [l]:arithmetics [r]:arithmetics |
+                    {mod} [l]:arithmetics [r]:arithmetics |
+			        {pow} [l]:arithmetics [r]:arithmetics |
+			        {listcall} identifier arithmetics |
+			        {len} arithmetics |
+					{open} arithmetics extraarithmetics* |
+					{type} identifier |
+					{ascii} identifier |
+			        {maxmin} arithmetics extraarithmetics* |
+			        {list} arg_list |
+			        {identifier} identifier | 					/* element*/
+			        {function} function_call |
+			        {pars} arithmetics |
+			        {methodcall} identifier function_call | 	/* value */
+			        {number} number |
+			        {strlit} string |
+			        {none} none;
+
+	function_call = identifier arg_list*;
+	arg_list = arithmetics extraarithmetics*;
+	extraarithmetics = arithmetics;
+			
+	as_id = identifier;
+	more_ids = identifier as_id*;
+	id_dot = identifier;
+
+	identifier = id;
+
+	number = {int} int | {double} double;
